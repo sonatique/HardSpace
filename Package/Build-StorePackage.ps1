@@ -126,6 +126,20 @@ $manifest = $manifest.Replace('IDENTITY_NAME', $IdentityName).
 Set-Content (Join-Path $staging 'AppxManifest.xml') -Value $manifest -Encoding UTF8
 Copy-Item (Join-Path $here 'Images') $staging -Recurse
 
+# Without a resource index Windows sees only the file names the manifest spells out, and ignores
+# every .scale- and .targetsize- variant. The default configuration also splits those into separate
+# resource packs, which a single .msix cannot carry, hence the removal of <packaging>.
+$priConfig = Join-Path $here 'obj\priconfig.xml'
+$makepri = Find-SdkTool 'makepri.exe'
+$priOutput = & $makepri createconfig /cf $priConfig /dq en-US /o
+if ($LASTEXITCODE -ne 0) { $priOutput | Write-Host; throw 'makepri createconfig failed.' }
+[xml] $config = Get-Content $priConfig -Raw
+$packaging = $config.resources.SelectSingleNode('packaging')
+if ($packaging) { [void] $config.resources.RemoveChild($packaging) }
+$config.Save($priConfig)
+$priOutput = & $makepri new /pr $staging /cf $priConfig /mn (Join-Path $staging 'AppxManifest.xml') /of (Join-Path $staging 'resources.pri') /o
+if ($LASTEXITCODE -ne 0) { $priOutput | Write-Host; throw 'makepri new failed.' }
+
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
 $OutputDirectory = (Resolve-Path $OutputDirectory).Path
 $msix = Join-Path $OutputDirectory 'HardSpace.msix'
@@ -167,6 +181,6 @@ if ($SignForLocalTesting) {
 	Write-Host ''
 	Write-Host "Try it here : $test" -ForegroundColor Green
 	Write-Host "  Add-AppxPackage -Path `"$test`""
-	Write-Host '  Get-AppxPackage *HardSpace* | Remove-AppxPackage    (to undo)'
+	Write-Host "  Get-AppxPackage $IdentityName | Remove-AppxPackage    (to undo)"
 	Write-Host '  Never submit this copy: the Store refuses a package signed by anyone else.'
 }

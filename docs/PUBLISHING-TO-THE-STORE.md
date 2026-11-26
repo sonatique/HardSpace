@@ -94,10 +94,12 @@ HardSpace --console C:\some\folder
 
 The second command works only if the package registered its execution alias, so it tests something
 real. On a machine with the stock Windows 11 menu, also right-click a folder and confirm the entry
-is there. Then remove it:
+is there. Open HardSpace from the Start menu too: it should ask for a folder. Then remove it, by
+its exact name, since `*HardSpace*` would also remove the standalone build's package (after
+step 5, use the name Partner Center assigned):
 
 ```
-Get-AppxPackage *HardSpace* | Remove-AppxPackage
+Get-AppxPackage sonatique.HardSpace.Store | Remove-AppxPackage
 ```
 
 ## Step 5 — Build the package you will actually submit
