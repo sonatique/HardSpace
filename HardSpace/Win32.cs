@@ -381,6 +381,13 @@ internal static partial class Win32
 	[LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
 	internal static partial IntPtr GetModuleHandle(string? lpModuleName);
 
+	// Returns APPMODEL_ERROR_NO_PACKAGE when the process has no package identity, which is how a
+	// program tells whether it was deployed as an app or simply copied somewhere.
+	internal const int APPMODEL_ERROR_NO_PACKAGE = 15700;
+
+	[LibraryImport("kernel32.dll", EntryPoint = "GetCurrentPackageFullName")]
+	internal static partial int GetCurrentPackageFullName(ref int length, IntPtr name);
+
 	[LibraryImport("kernel32.dll", EntryPoint = "LoadLibraryW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
 	internal static partial IntPtr LoadLibrary(string lpLibFileName);
 
@@ -402,4 +409,68 @@ internal static partial class Win32
 
 	[LibraryImport("kernel32.dll", SetLastError = true)]
 	internal static partial IntPtr GlobalFree(IntPtr hMem);
+
+	[StructLayout(LayoutKind.Sequential)]
+	private struct BROWSEINFO
+	{
+		public IntPtr hwndOwner;
+		public IntPtr pidlRoot;
+		public IntPtr pszDisplayName;
+		public IntPtr lpszTitle;
+		public uint ulFlags;
+		public IntPtr lpfn;
+		public IntPtr lParam;
+		public int iImage;
+	}
+
+	private const uint BIF_RETURNONLYFSDIRS = 0x0001;
+	private const uint BIF_NEWDIALOGSTYLE = 0x0040;
+	private const uint BIF_NONEWFOLDERBUTTON = 0x0200;
+	private const uint SIGDN_FILESYSPATH = 0x80058000;
+
+	[LibraryImport("shell32.dll", EntryPoint = "SHBrowseForFolderW")]
+	private static partial IntPtr SHBrowseForFolder(in BROWSEINFO info);
+
+	[LibraryImport("shell32.dll")]
+	private static partial int SHGetNameFromIDList(IntPtr pidl, uint form, out IntPtr name);
+
+	/// <summary>The folder the user picked, or null if they cancelled. Needs an STA thread.</summary>
+	// ponytail: the tree dialog, not IFileOpenDialog; switch if people want to paste a path.
+	internal static unsafe string? PickFolder(string title)
+	{
+		char* displayName = stackalloc char[260];    // MAX_PATH, which the dialog assumes
+		fixed (char* titlePointer = title)
+		{
+			BROWSEINFO info = new()
+			{
+				pszDisplayName = (IntPtr)displayName,
+				lpszTitle = (IntPtr)titlePointer,
+				ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE | BIF_NONEWFOLDERBUTTON,
+			};
+
+			IntPtr pidl = SHBrowseForFolder(info);
+			if (pidl == IntPtr.Zero)
+				return null;
+
+			// Both the item list and the name are ours to free.
+			try
+			{
+				if (SHGetNameFromIDList(pidl, SIGDN_FILESYSPATH, out IntPtr name) < 0)
+					return null;
+
+				try
+				{
+					return Marshal.PtrToStringUni(name);
+				}
+				finally
+				{
+					Marshal.FreeCoTaskMem(name);
+				}
+			}
+			finally
+			{
+				Marshal.FreeCoTaskMem(pidl);
+			}
+		}
+	}
 }

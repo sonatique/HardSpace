@@ -46,6 +46,19 @@ public static class MakeIcon
         return path + "  (" + new FileInfo(path).Length + " bytes, " + frames.Count + " frames)";
     }
 
+    // A package logo: the icon, drawn at glyph pixels, in the middle of a transparent square.
+    public static void Logo(string path, int canvas, int glyph)
+    {
+        using (var bmp = new Bitmap(canvas, canvas, PixelFormat.Format32bppArgb))
+        using (Bitmap icon = Draw(glyph))
+        {
+            using (Graphics g = Graphics.FromImage(bmp))
+                g.DrawImageUnscaled(icon, (canvas - glyph) / 2, (canvas - glyph) / 2);
+
+            bmp.Save(path, ImageFormat.Png);
+        }
+    }
+
     static Bitmap Draw(int size)
     {
         var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);

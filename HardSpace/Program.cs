@@ -29,7 +29,8 @@ internal static partial class Program
 		                                machines where Explorer ignores per-user verbs.
 		  HardSpace --help              Show this text.
 
-		With no folder given, the current directory is scanned.
+		With no folder given, the current directory is scanned; opened from the Start menu, HardSpace
+		asks for a folder.
 		""";
 
 	[STAThread]
@@ -131,6 +132,16 @@ internal static partial class Program
 					Quiet = quiet,
 					RestartExplorer = restartExplorer,
 				});
+		}
+
+		// Opened from the Start menu, a packaged app gets no folder and starts in System32, which
+		// nobody meant to scan: ask instead. Cancelling the question closes the app.
+		if (path is null && !console && string.Equals(Directory.GetCurrentDirectory(),
+				Environment.SystemDirectory, StringComparison.OrdinalIgnoreCase))
+		{
+			path = Win32.PickFolder("Choose a folder to measure");
+			if (path is null)
+				return 0;
 		}
 
 		// Explorer passes the folder with a trailing backslash for a drive root ("D:\") and without
